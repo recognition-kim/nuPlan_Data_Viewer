@@ -1,0 +1,5 @@
+flask>=2.3.0
+geopandas>=0.13.0
+numpy>=1.24.0
+shapely>=2.0.0
+fiona>=1.9.0

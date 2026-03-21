@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>nuPlan Dataset Visualizer</title>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2">
+</head>
+
+<body>
+    <div class="container">
+        <!-- 헤더 -->
+        <header class="header">
+            <h1>🚗 nuPlan Dataset Visualizer</h1>
+
+            <div class="dataset-selector">
+                <div class="selector-group">
+                    <label for="dataset-select">Dataset:</label>
+                    <select id="dataset-select">
+                        <option value="">데이터셋 선택...</option>
+                    </select>
+                </div>
+                <div class="selector-group">
+                <label for="file-select-container">DB File:</label>
+                <div id="db-selector-custom" class="custom-dropdown">
+                    <div id="db-selected-display" class="dropdown-display">파일 선택...</div>
+                    <div id="db-dropdown-panel" class="dropdown-panel hidden">
+                        <div class="search-box">
+                            <input type="text" id="db-search-input" placeholder="Search files..." autocomplete="off">
+                        </div>
+                        <div id="db-file-list" class="dropdown-list">
+                            <!-- Options injected by JS -->
+                        </div>
+                    </div>
+                </div>
+                <button id="btn-load" disabled>Load</button>
+            </div>
+                <div class="selector-group">
+                    <label for="scene-select">Scene:</label>
+                    <select id="scene-select" disabled>
+                        <option value="">Scene 선택...</option>
+                    </select>
+                    <span id="scene-info"></span>
+                </div>
+            </div>
+        </header>
+
+        <!-- 레이어 컨트롤 패널 -->
+        <div class="layer-panel">
+            <div class="layer-group">
+                <h3>BackGround Map</h3>
+                <label class="layer-radio">
+                    <input type="radio" name="bg-map" value="none" checked>
+                    <span>No Map</span>
+                </label>
+                <label class="layer-radio">
+                    <input type="radio" name="bg-map" value="osm">
+                    <span>OpenStreetMap</span>
+                </label>
+                <label class="layer-radio">
+                    <input type="radio" name="bg-map" value="google-sat">
+                    <span>Google Satellite</span>
+                </label>
+                <label class="layer-radio">
+                    <input type="radio" name="bg-map" value="google-hybrid">
+                    <span>Google Hybrid</span>
+                </label>
+            </div>
+
+            <div class="layer-group">
+                <h3>Objects</h3>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #00FF00;"></span>
+                    <input type="checkbox" data-layer="ego" checked>
+                    <span>Ego Vehicle</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #00FFFF;"></span>
+                    <input type="checkbox" data-layer="vehicle" checked>
+                    <span>Vehicles</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FFA500;"></span>
+                    <input type="checkbox" data-layer="pedestrian" checked>
+                    <span>Pedestrians</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FF00FF;"></span>
+                    <input type="checkbox" data-layer="bicycle" checked>
+                    <span>Bicycles</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FF4500;"></span>
+                    <input type="checkbox" data-layer="traffic_cone" checked>
+                    <span>Traffic Cones</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FFFF00;"></span>
+                    <input type="checkbox" data-layer="barrier" checked>
+                    <span>Barriers</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FFFFFF;"></span>
+                    <input type="checkbox" data-layer="generic_object" checked>
+                    <span>Others</span>
+                </label>
+            </div>
+
+            <div class="layer-group">
+                <h3>Map</h3>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #6B7B8D;"></span>
+                    <input type="checkbox" data-layer="baseline_paths" checked>
+                    <span>Baseline Paths</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #5AC8FA;"></span>
+                    <input type="checkbox" data-layer="lane_connectors" checked>
+                    <span>Lane Connectors</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FFCC00;"></span>
+                    <input type="checkbox" data-layer="crosswalks" checked>
+                    <span>Crosswalks</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #FF3B30;"></span>
+                    <input type="checkbox" data-layer="stop_polygons" checked>
+                    <span>Stop Polygons</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #34C759;"></span>
+                    <input type="checkbox" data-layer="intersections" checked>
+                    <span>Intersections</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #484f58;"></span>
+                    <input type="checkbox" data-layer="road_segments" checked>
+                    <span>Road Segments</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #92a8d1;"></span>
+                    <input type="checkbox" data-layer="boundaries" checked>
+                    <span>Boundaries</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #f7cac9;"></span>
+                    <input type="checkbox" data-layer="carpark_areas" checked>
+                    <span>Carpark Areas</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #034f84;"></span>
+                    <input type="checkbox" data-layer="generic_drivable_areas" checked>
+                    <span>Generic Drivable Areas</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #b1cbbb;"></span>
+                    <input type="checkbox" data-layer="lanes_polygons" checked>
+                    <span>Lanes Polygons</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #eea29a;"></span>
+                    <input type="checkbox" data-layer="lane_group_connectors" checked>
+                    <span>Lane Group Connectors</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #c94c4c;"></span>
+                    <input type="checkbox" data-layer="lane_groups_polygons" checked>
+                    <span>Lane Groups Polygons</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator" style="background-color: #80ced6;"></span>
+                    <input type="checkbox" data-layer="walkways" checked>
+                    <span>Walkways</span>
+                </label>
+            </div>
+
+            <div class="layer-group">
+                <h3>Dynamic</h3>
+                <label class="layer-checkbox">
+                    <span class="color-indicator traffic-light-indicator"></span>
+                    <input type="checkbox" data-layer="traffic_lights" checked>
+                    <span>Traffic Lights</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator"
+                        style="background: linear-gradient(90deg, #00d9ff, transparent);"></span>
+                    <input type="checkbox" data-layer="ego_trajectory" checked>
+                    <span>Ego Trajectory</span>
+                </label>
+                <label class="layer-checkbox">
+                    <span class="color-indicator"
+                        style="background: linear-gradient(90deg, #FFFFFF, transparent);"></span>
+                    <input type="checkbox" data-layer="objects_trajectory" checked>
+                    <span>Objects Trajectory</span>
+                </label>
+            </div>
+
+            <div class="layer-group">
+                <h3>Info</h3>
+                <div id="scenario-tags" class="scenario-tags"></div>
+            </div>
+        </div>
+
+        <!-- 캔버스 컨테이너 -->
+        <div class="canvas-container">
+            <!-- Background Web Map (Leaflet) -->
+            <div id="map-container" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;"></div>
+            
+            <canvas id="main-canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10;"></canvas>
+            <div class="canvas-info">
+                <span id="mouse-position">X: 0, Y: 0</span>
+                <span id="zoom-level">Zoom: 100%</span>
+                <div id="scale-bar" class="scale-bar">
+                    <div class="scale-bar-line"></div>
+                    <span id="scale-value">10 m</span>
+                </div>
+            </div>
+            <!-- 객체 정보 팝업 -->
+            <div id="object-info-popup" class="object-info-popup hidden">
+                <div class="popup-header">
+                    <span id="popup-title">객체 정보</span>
+                    <button id="popup-close">✕</button>
+                </div>
+                <div id="popup-content" class="popup-content"></div>
+            </div>
+        </div>
+
+        <!-- 타임라인 컨트롤 -->
+        <div class="timeline-panel">
+            <div class="timeline-header">
+                <span id="current-scenario-tag" class="current-tag" title="현재 프레임의 시나리오 태그">Tag: None</span>
+            </div>
+            <div class="timeline-slider" style="position: relative;">
+                <input type="range" id="timeline-slider" min="0" max="0" value="0">
+                <div id="timeline-tags" class="timeline-tags"></div>
+            </div>
+            <div class="timeline-footer">
+                <div class="timeline-info">
+                    <span id="step-display">Frame: 0 / 0</span>
+                    <span id="time-display">Time: 0.0s</span>
+                </div>
+                <div class="timeline-controls">
+                    <button id="btn-first" title="처음으로">⏮</button>
+                    <button id="btn-prev" title="이전">|◀</button>
+                    <button id="btn-play" title="재생">▶</button>
+                    <button id="btn-next" title="다음">▶|</button>
+                    <button id="btn-last" title="마지막으로">⏭</button>
+                    <label class="speed-control">
+                        <span>Speed:</span>
+                        <select id="playback-speed">
+                            <option value="0.25">0.25x</option>
+                            <option value="0.5">0.5x</option>
+                            <option value="1" selected>1x</option>
+                            <option value="2">2x</option>
+                            <option value="5">5x</option>
+                        </select>
+                    </label>
+                    <label class="playback-mode-control">
+                        <span>Mode:</span>
+                        <select id="playback-mode">
+                            <option value="once">1회</option>
+                            <option value="loop" selected>반복</option>
+                            <option value="continuous">연속</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="timeline-right-spacer"></div>
+            </div>
+        </div>
+
+        <!-- 로딩 오버레이 -->
+        <div id="loading-overlay" class="loading-overlay hidden">
+            <div class="loading-spinner"></div>
+            <span id="loading-text">데이터 로딩 중...</span>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/visualizer.js') }}?v=8"></script>
+</body>
+
+</html>
