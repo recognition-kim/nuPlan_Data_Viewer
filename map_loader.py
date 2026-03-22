@@ -187,6 +187,20 @@ class NuPlanMapLoader:
             
             gdf = gpd.read_file(gpkg_path, layer=layer_name)
             
+            # GPKG의 실제 fid(SQLite rowid)를 보존하여 DB 참조 ID와 일치시킴
+            # geopandas.read_file()는 GPKG fid를 칼럼으로 포함하지 않으므로
+            # SQLite에서 직접 fid를 읽어 칼럼으로 추가
+            try:
+                import sqlite3 as _sqlite3
+                _conn = _sqlite3.connect(gpkg_path)
+                fids = [r[0] for r in _conn.execute(f'SELECT fid FROM "{layer_name}"').fetchall()]
+                _conn.close()
+                if len(fids) == len(gdf):
+                    gdf['gpkg_fid'] = fids
+                    print(f"[DEBUG] Preserved {len(fids)} fids for {layer_name} (range: {min(fids)}-{max(fids)})")
+            except Exception as fid_err:
+                print(f"[DEBUG] Could not read fids for {layer_name}: {fid_err}")
+            
             # UTM 좌표계(EPSG) 변환하여 ego_pose 로컬 좌표와 스케일 맞추기
             map_name = LOCATION_TO_MAP.get(location, location)
             if map_name not in LOCATION_TO_EPSG:
@@ -216,7 +230,11 @@ class NuPlanMapLoader:
             if geom is None:
                 continue
             
-            feature = {'id': int(row.get('fid', idx)) if 'fid' in row.index else idx}
+            # gpkg_fid 칼럼이 있으면 GPKG의 실제 fid 사용, 없으면 pandas index
+            if 'gpkg_fid' in row.index:
+                feature = {'id': int(row['gpkg_fid'])}
+            else:
+                feature = {'id': int(row.get('fid', idx)) if 'fid' in row.index else idx}
             
             # geometry 타입에 따라 좌표 추출
             geom_type = geom.geom_type

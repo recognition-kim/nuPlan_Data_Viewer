@@ -751,6 +751,34 @@ function findObjectAtPosition(wx, wy) {
         }
     }
 
+    // 2.5 Check Traffic Lights (Dynamic)
+    // Traffic Light status is tied to lane_connectors. We check hit on the light bulb or the lane itself.
+    if (layerVisibility.traffic_lights && sceneData && sceneData.map_features && sceneData.map_features.lane_connectors) {
+        const tlList = allFrames[currentStep].traffic_lights;
+        if (tlList) {
+            const statusMap = {};
+            for (const tl of tlList) statusMap[tl.lane_connector_id] = tl.status;
+            
+            const mapThreshold = 1.5 / viewState.scale;
+            for (const lc of sceneData.map_features.lane_connectors) {
+                const status = statusMap[lc.id];
+                if (status && lc.polyline && lc.polyline.length > 0) {
+                    const pt = lc.polyline[0];
+                    // 신호등 원 반경(1.5m -> 2.0m 마진) 이내이거나, 해당 통제 차선을 클릭한 경우
+                    if (Math.hypot(wx - pt[0], wy - pt[1]) < 2.0 || isPointNearPolyline(wx, wy, lc.polyline, mapThreshold)) {
+                        return { 
+                            category: 'TrafficLight', 
+                            id: lc.id, 
+                            status: status, 
+                            color: COLORS.traffic_light[status] || COLORS.traffic_light.unknown,
+                            feature: lc 
+                        };
+                    }
+                }
+            }
+        }
+    }
+
     // 3. Check Map Features
     if (!sceneData || !sceneData.map_features) return null;
     const mapThreshold = 1.5 / viewState.scale;
@@ -815,6 +843,19 @@ function showObjectInfo(obj) {
              html += `<div class="prop-row"><span class="prop-label">Polyline Points</span><span class="prop-value">${obj.feature.polyline.length}</span></div>`;
         }
 
+        content.innerHTML = html;
+        popup.classList.remove('hidden');
+        return;
+    }
+
+    if (obj.category === 'TrafficLight') {
+        title.innerHTML = `<span style="color: ${obj.color}">●</span> Traffic Light`;
+        let html = '';
+        html += `<div class="prop-row"><span class="prop-label">Status</span><span style="color:${obj.color};font-weight:bold;text-transform:uppercase;" class="prop-value">${obj.status}</span></div>`;
+        html += `<div class="prop-row"><span class="prop-label">Lane Connector ID</span><span class="prop-value">${obj.id}</span></div>`;
+        if (obj.feature && obj.feature.polyline) {
+            html += `<div class="prop-row"><span class="prop-label">Controlled Lane Pts</span><span class="prop-value">${obj.feature.polyline.length}</span></div>`;
+        }
         content.innerHTML = html;
         popup.classList.remove('hidden');
         return;
@@ -902,7 +943,7 @@ function render() {
     if (layerVisibility.baseline_paths) drawPolylines(sceneData.map_features.baseline_paths, COLORS.baseline_paths, 0.3, 0.5);
     if (layerVisibility.lane_connectors) drawPolylines(sceneData.map_features.lane_connectors, COLORS.lane_connectors, 0.3, 0.4);
     if (layerVisibility.boundaries) drawPolylines(sceneData.map_features.boundaries, COLORS.boundaries, 0.5, 0.8);
-    if (layerVisibility.lane_group_connectors) drawPolylines(sceneData.map_features.lane_group_connectors, COLORS.lane_group_connectors, 0.4, 0.5);
+    if (layerVisibility.lane_group_connectors) drawPolygons(sceneData.map_features.lane_group_connectors, COLORS.lane_group_connectors, 0.2);
 
     // Goal
     if (sceneData.scene.goal_pose) {
@@ -1116,15 +1157,30 @@ function drawBoxes(boxes) {
 }
 
 function drawTrafficLights(tlList) {
+    if (!sceneData || !sceneData.map_features) return;
+
+    // 1. GPKG 맵 상의 물리적 신호등 위치 (있는 경우)를 회색으로 바탕에 그립니다.
+    if (sceneData.map_features.traffic_lights) {
+        for (const ptRaw of sceneData.map_features.traffic_lights) {
+            if (!ptRaw.position) continue;
+            const pt = ptRaw.position;
+            ctx.fillStyle = '#444444'; // 어두운 회색 (꺼진 등)
+            ctx.globalAlpha = 0.5;
+            ctx.beginPath();
+            ctx.arc(pt[0], pt[1], 1.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
     if (!tlList || !sceneData.map_features.lane_connectors) return;
 
-    // lane_connector_id → 색상 매핑
+    // 2. lane_connector_id → 색상 매핑
     const statusMap = {};
     for (const tl of tlList) {
         statusMap[tl.lane_connector_id] = tl.status;
     }
 
-    // lane_connector의 시작점에 신호등 표시
+    // 3. lane_connector의 시작점에 현재 프레임의 동적 신호등 상태를 표시
     for (const lc of sceneData.map_features.lane_connectors) {
         if (!lc.polyline || lc.polyline.length === 0) continue;
         const lcId = lc.id;
@@ -1134,11 +1190,30 @@ function drawTrafficLights(tlList) {
         const color = COLORS.traffic_light[status] || COLORS.traffic_light.unknown;
         const pt = lc.polyline[0];
 
-        ctx.fillStyle = color;
-        ctx.globalAlpha = 0.8;
+        // 3-1. 통제받는 lane 전체를 해당 신호등 색상으로 눈에 띄게 렌더링
         ctx.beginPath();
-        ctx.arc(pt[0], pt[1], 1.0 / viewState.scale * 2, 0, Math.PI * 2);
+        for (let i = 0; i < lc.polyline.length; i++) {
+            const lanePt = lc.polyline[i];
+            if (i === 0) ctx.moveTo(lanePt[0], lanePt[1]);
+            else ctx.lineTo(lanePt[0], lanePt[1]);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.2;     // 일반 차선보다 약간 두껍게
+        ctx.globalAlpha = 0.65;  // 약간 투명하게 하여 다른 차선과 겹쳐도 보이게
+        ctx.stroke();
+
+        // 3-2. 시작점 신호등 위치 원기둥 렌더링
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        // 화면 픽셀 의존적인 작은 크기 대신 실제 월드 좌표 기준 1.5m 반지름 원 (지름 3m)으로 크게 그림
+        ctx.arc(pt[0], pt[1], 1.5, 0, Math.PI * 2);
         ctx.fill();
+        
+        // 시인성을 위해 흰색 테두리 추가
+        ctx.lineWidth = 0.5;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
     }
     ctx.globalAlpha = 1;
 }
